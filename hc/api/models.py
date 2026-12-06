@@ -698,6 +698,11 @@ class Ping(models.Model):
     body_raw = models.BinaryField(null=True)
     object_size = models.IntegerField(null=True)
     exitstatus = models.SmallIntegerField(null=True)
+    metric1 = models.FloatField(null=True)
+    metric2 = models.FloatField(null=True)
+    metric3 = models.FloatField(null=True)
+    metric4 = models.FloatField(null=True)
+    metric5 = models.FloatField(null=True)
     rid = models.UUIDField(null=True)
 
     class GetBodyError(Exception):
