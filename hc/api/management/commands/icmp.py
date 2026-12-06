@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import re
+import signal
+from argparse import ArgumentParser
+from types import FrameType
+from typing import Any, Protocol
+
+from django.conf import settings
+from django.core.management.base import BaseCommand
+from django.db import close_old_connections, connection
+
+from hc.api.models import Check
+from hc.lib.string import match_keywords
+from scapy.all import sniff, IP, ICMP, Raw
+import string
+import json
+
+RE_UUID = re.compile(
+    r"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-4[a-fA-F0-9]{3}-[8|9|aA|bB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}$"
+)
+
+RE_PING_KEY_SLUG = re.compile(r"^[a-zA-Z0-9_-]{22}\+[a-z0-9-_]+$")
+
+
+a62 = set(string.ascii_letters + string.digits)
+a62control = a62.union(set(['!', '$', '&', '%', '*']))
+
+class LogSink(Protocol):
+    def write(self, msg: str) -> None: ...
+
+
+def process_icmp_packet(packet):
+    # Check if the packet has an IP layer, ICMP layer, and a Raw payload
+    if packet.haslayer(IP) and packet.haslayer(ICMP):
+        # We look for type 8 (Echo Request) sent by our client
+        if packet[ICMP].type == 8 and packet.haslayer(Raw):
+            try:
+                src_ip = packet[IP].src
+
+                # Extract and decode the raw data bytes
+                payload = packet[Raw].load.decode('ascii', errors='ignore')  #TODO: Error drop if no slug, else continue
+                #payload = "".join(c for c in payload if c in a62control).strip()
+                payload = "".join(c for c in payload).strip()
+
+                short_ping = True
+                if('*' in payload):
+                    # *{uuid} or *{ping_key+slug}
+                    payload = payload.split('*')[1]
+                    short_ping = False
+                    print(payload)
+                # Start -> 
+                elif('&' in payload): 
+                    payload = payload.split('&')[1]
+                    print(payload)
+                # Fail -> 
+                elif('!' in payload): 
+                    payload = payload.split('!')[1]
+                    print(payload)
+                    pass # fail
+                elif('$' in payload): 
+                    payload = payload.split('$')[1]
+                    print(payload)
+                    pass # success
+                elif('%' in payload): 
+                    payload = payload.split('%')[1]
+                    print(payload)
+                    pass # ignore
+
+                if short_ping:
+                    pass
+                else:
+                    code = payload.split('{')[1].split('}')[0]
+                    if(RE_UUID.match(code)):  # UUID
+                        action = "success"
+
+                        try:
+                            check = Check.objects.get(code=code)
+                        except Check.DoesNotExist:
+                            return f"Check not found: {code}"
+                        except Check.MultipleObjectsReturned:
+                            return f"Ambiguous slug: {code}"
+
+                        try:
+                            check.ping(
+                                remote_addr=src_ip,
+                                scheme="ICMP",
+                                method="Long Payload",
+                                ua=f"ICMP from {src_ip}",
+                                body=b'',
+                                action=action,
+                                rid=None,
+                            )
+                        except Exception as ex:
+                            print(ex)
+
+                #for byte in payload.split(['!', '$', '&', '%'])[0]: print(byte)
+                
+                print(f"[*] Received payload from {src_ip}: {payload}")
+            except Exception as e:
+                print(f"[-] Failed to parse payload: {e}")
+
+
+class Command(BaseCommand):
+    help = "Listen for ICMP ping with custom payload"
+
+    def add_arguments(self, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "--interface", help="Interface to listen on. Default: eth0", default="eth0"
+        )
+
+    def handle(self, interface: str, **options: Any) -> str:
+
+        print("Listening for incoming ICMP packets with payloads...")
+        # Sniff indefinitely; filter strictly for 'icmp' traffic
+        sniff(filter="icmp", prn=process_icmp_packet, store=False)
+
+        return "scapy sniff stopped"
