@@ -1363,6 +1363,7 @@ class Channel(models.Model):
 
 
 class Notification(models.Model):
+    id = models.BigAutoField(primary_key=True)
     code = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     # owner is null for test notifications, produced by the "Test!" button
     # in the Integrations page
@@ -1385,6 +1386,7 @@ class FlipDict(TypedDict):
 
 
 class Flip(models.Model):
+    id = models.BigAutoField(primary_key=True)
     owner = models.ForeignKey(Check, models.CASCADE)
     created = models.DateTimeField()
     processed = models.DateTimeField(null=True, blank=True)
