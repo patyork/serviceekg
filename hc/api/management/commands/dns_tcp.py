@@ -34,77 +34,6 @@ class LogSink(Protocol):
     def write(self, msg: str) -> None: ...
 
 
-def process_icmp_packet(packet):
-    # Check if the packet has an IP layer, ICMP layer, and a Raw payload
-    if packet.haslayer(IP) and packet.haslayer(ICMP):
-        # We look for type 8 (Echo Request) sent by our client
-        if packet[ICMP].type == 8 and packet.haslayer(Raw):
-            try:
-                src_ip = packet[IP].src
-
-                # Extract and decode the raw data bytes
-                payload = packet[Raw].load.decode('ascii', errors='ignore')  #TODO: Error drop if no slug, else continue
-                #payload = "".join(c for c in payload if c in a62control).strip()
-                payload = "".join(c for c in payload).strip()
-
-                short_ping = True
-                if('*' in payload):
-                    # *{uuid} or *{ping_key+slug}
-                    payload = payload.split('*')[1]
-                    short_ping = False
-                    print(payload)
-                # Start -> 
-                elif('&' in payload): 
-                    payload = payload.split('&')[1]
-                    print(payload)
-                # Fail -> 
-                elif('!' in payload): 
-                    payload = payload.split('!')[1]
-                    print(payload)
-                    pass # fail
-                elif('$' in payload): 
-                    payload = payload.split('$')[1]
-                    print(payload)
-                    pass # success
-                elif('%' in payload): 
-                    payload = payload.split('%')[1]
-                    print(payload)
-                    pass # ignore
-
-                if short_ping:
-                    pass
-                else:
-                    code = payload.split('{')[1].split('}')[0]
-                    if(RE_UUID.match(code)):  # UUID
-                        action = "success"
-
-                        try:
-                            check = Check.objects.get(code=code)
-                        except Check.DoesNotExist:
-                            return f"Check not found: {code}"
-                        except Check.MultipleObjectsReturned:
-                            return f"Ambiguous slug: {code}"
-
-                        try:
-                            check.ping(
-                                remote_addr=src_ip,
-                                scheme="ICMP",
-                                method="Long Payload",
-                                ua=f"ICMP from {src_ip}",
-                                body=b'',
-                                action=action,
-                                rid=None,
-                            )
-                        except Exception as ex:
-                            print(ex)
-
-                #for byte in payload.split(['!', '$', '&', '%'])[0]: print(byte)
-                
-                print(f"[*] Received payload from {src_ip}: {payload}")
-            except Exception as e:
-                print(f"[-] Failed to parse payload: {e}")
-
-
 def domain_to_check(domain: str, src_ip: str):
     uuid = None
     key = slug = None
@@ -136,7 +65,7 @@ def domain_to_check(domain: str, src_ip: str):
                 remote_addr=src_ip,
                 scheme="DNS",
                 method="A Record",
-                ua=f"DNS Lookup from {src_ip}",
+                ua=f"DNS-TCP from {src_ip}",
                 body=b'',
                 action=action,
                 rid=None,
@@ -209,7 +138,12 @@ def build_dns_response(data):
     
     answer = name_pointer + type_a + class_in + ttl + data_len + ip_address
 
-    return header + question + answer, domain_name
+    dns_payload = header + question + answer
+    
+    # 5. TCP Specific: Prepend the 2-byte payload length
+    payload_length = len(dns_payload).to_bytes(2, byteorder='big')
+    
+    return payload_length + dns_payload, domain_name
 
 
 class Command(BaseCommand):
@@ -225,38 +159,57 @@ class Command(BaseCommand):
 
     def handle(self, ip: str, port: int, **options: Any) -> str:
 
-        print("Listening for incoming DNS lookups...")
+        print("Listening for incoming DNS-TCP lookups...")
 
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind((ip, port))
-            print(f"DNS listener active on {ip}:{port}...")
+            s.listen(5)
+            print(f"DNS TCP listener active on {ip}:{port}...")
             
             while True:
                 try:
-                    # DNS query packets are typically small (under 512 bytes over UDP)
-                    data, addr = s.recvfrom(512)
+                    client_sock, addr = s.accept()
                     from_ip, from_port = addr
-                    print(f"\n[+] Received {len(data)} bytes from {addr}")
                     
-                    # Raw binary payload representing the DNS Header and Question
-                    print(f"Raw Hex Payload: {data.hex()}")
-                    
-                    # Build the response and extract the domain name string
-                    response, domain = build_dns_response(data)
-                    
-                    # Log the requested domain
-                    print(f"[+] Requested Domain: {domain} -> Resolved to 127.0.0.1 -> back to {from_ip}")
+                    try:
+                        # Step 1: Read the 2-byte length prefix to see how large the query payload is
+                        len_bytes = client_sock.recv(2)
+                        if not len_bytes or len(len_bytes) < 2:
+                            return
+                        
+                        expected_len = int.from_bytes(len_bytes, byteorder='big')
+                        
+                        # Step 2: Read the actual DNS query body based on that length
+                        dns_query_data = b""
+                        while len(dns_query_data) < expected_len:
+                            chunk = client_sock.recv(expected_len - len(dns_query_data))
+                            if not chunk:
+                                break
+                            dns_query_data += chunk
+                        
+                        if len(dns_query_data) != expected_len:
+                            return
 
-                    # Process
-                    domain_to_check(domain, from_ip)
-                    
-                    if response:
-                        s.sendto(response, addr)
+                        # Step 3: Parse and build response
+                        response, domain = build_dns_response(dns_query_data)
+
+                        # Step 4: process check
+                        domain_to_check(domain, from_ip)
+                        
+                        # Log the requested domain
+                        print(f"[+TCP] Requested Domain: {domain} -> Resolved to 127.0.0.1 -> back to {from_ip}")
+                        
+                        if response:
+                            client_sock.sendall(response)
+                            
+                    except Exception as e:
+                        print(f"[-] Error parsing stream: {e}")
                     
                 except KeyboardInterrupt:
-                    print("\nShutting down DNS listener.")
+                    print("\nShutting down DNS TCP listener.")
                     break
                 except Exception as e:
-                    print(f"Error handling packet: {e}")
+                    print(f"[-] Connection error: {e}")
 
         return "DNS server stopped"
