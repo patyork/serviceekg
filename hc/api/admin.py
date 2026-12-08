@@ -32,7 +32,7 @@ class ChecksAdmin(ModelAdmin[Check]):
         css: ClassVar = {"all": ("css/admin/checks.css",)}
 
     search_fields = ("id", "name", "slug", "code", "project__owner__email")
-    readonly_fields = ("code", "badge_key")
+    readonly_fields = ("code", "code6", "badge_key")
     raw_id_fields = ("project",)
     list_select_related = ("project",)
     list_display = (
@@ -87,7 +87,7 @@ class SchemeListFilter(admin.SimpleListFilter):
     parameter_name = "scheme"
 
     def lookups(self, request: HttpRequest, model_admin: ModelAdmin[Check]) -> Lookups:
-        return (("http", "HTTP"), ("https", "HTTPS"), ("email", "Email"))
+        return (("http", "HTTP"), ("https", "HTTPS"), ("email", "Email"), ("ICMP", "ICMP"))
 
     def queryset(
         self, request: HttpRequest, queryset: QuerySet[Ping]

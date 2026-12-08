@@ -94,6 +94,18 @@
                 {% else %}
                 <code>(unavailable, set slug first)</code>
                 {% endif %}
+                <p>Or by pinging with a custom payload:</p>
+                {% if check.code %}
+                <code class="click-to-copy">{{ '$p=[System.Net.NetworkInformation.Ping]::new(); $b=[System.Text.Encoding]::ASCII.GetBytes("*{'}}{{check.code}}{{'}"); $p.Send("192.168.220.9", 1000, $b);'}}</code>
+                {% else %}
+                <code>(unavailable, set slug first)</code>
+                {% endif %}
+                <p>Or by pinging with a custom payload (built-in ping):</p>
+                {% if check.code6 %}
+                <code class="click-to-copy">ping -c 1 -p {{ check.code6 }}</code>
+                {% else %}
+                <code>(unavailable, set short-ping code first)</code>
+                {% endif %}
 
                 {% if rw and project.show_slugs and not project.ping_key %}
                 <p class="alert alert-info">
