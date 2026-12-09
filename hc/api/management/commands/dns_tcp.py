@@ -56,15 +56,15 @@ def domain_to_check(domain: str, src_ip: str):
         try:
             check = Check.objects.get(code=uuid)
         except Check.DoesNotExist:
-            return f"Check not found: {code}"
+            return f"Check not found: {uuid}"
         except Check.MultipleObjectsReturned:
-            return f"Ambiguous slug: {code}"
+            return f"Ambiguous slug: {uuid}"
 
         try:
             check.ping(
                 remote_addr=src_ip,
                 scheme="DNS",
-                method="A Record",
+                method="DNS-UDP",
                 ua=f"DNS-TCP from {src_ip}",
                 body=b'',
                 action=action,
@@ -112,7 +112,7 @@ def build_dns_response(data):
 
     # Only answer standard A queries (Type 1)
     if qtype != 1:
-        return None, f"{domain_name} (Unsupported Type {qtype})"
+        return None, f"{domain_name} (dns_udp.py > Unsupported Type {qtype})"
 
     # 2. Build DNS Header (12 bytes)
     transaction_id = data[0:2]

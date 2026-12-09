@@ -85,7 +85,7 @@ def process_icmp_packet(packet):
                             check.ping(
                                 remote_addr=src_ip,
                                 scheme="ICMP",
-                                method="Long Payload",
+                                method="ICMP-XL",
                                 ua=f"ICMP from {src_ip}",
                                 body=b'',
                                 action=action,
