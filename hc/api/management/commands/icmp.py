@@ -15,10 +15,11 @@ from hc.lib.string import match_keywords
 from scapy.all import sniff, IP, ICMP, Raw
 import string
 import json
+import time
+from collections import deque
 
 ICMP_DEBUG = True
 if ICMP_DEBUG:
-    import time
     LAST_TS = time.time()
 
 RE_UUID = re.compile(
@@ -34,6 +35,8 @@ a62control = a62.union(set(['!', '$', '&', '%', '*']))
 class LogSink(Protocol):
     def write(self, msg: str) -> None: ...
 
+
+# Cached check DB call
 from functools import lru_cache
 @lru_cache(maxsize=100)
 def cache_check(code):
@@ -45,6 +48,39 @@ def cache_check(code):
     except Check.MultipleObjectsReturned:
         print(f"Ambiguous slug: {code}")
     return None
+
+
+# Expiring list of items
+from collections import deque
+import time
+
+class ExpiringList:
+    def __init__(self, ttl_seconds: float):
+        self.ttl = ttl_seconds
+        self.items = {}
+        self._last_cleaned = time.monotonic()
+
+    def clean(self):
+        now = time.monotonic()
+        expired = []
+
+        # Python3.7+ dicts are in insertion order
+        for key, ts in self.items.items():
+            if now - ts > self.ttl:
+                expired.append(key)
+            else: break
+        for key in expired: del self.items[key]
+        self._last_cleaned = now
+
+    def append(self, item):
+        if time.monotonic() - 1 > self._last_cleaned: self.clean()
+        self.items[item] = time.monotonic()
+
+    def __contains__(self, item):
+        if time.monotonic() - 1 > self._last_cleaned: self.clean()
+        return item in self.items.keys()
+recent_pings = ExpiringList(ttl_seconds=12)
+
 
 def process_icmp_packet(packet):
     if ICMP_DEBUG: LAST_TS = time.time()
@@ -89,27 +125,29 @@ def process_icmp_packet(packet):
                 else:
                     code = payload.split('{')[1].split('}')[0]
                     if(RE_UUID.match(code)):  # UUID
-                        action = "success"
+                        if not code in recent_pings: # ICMP rate limiting # TODO: enable job-id in start/stop mode
+                            recent_pings.append(code)
+                            action = "success"
 
-                        check = cache_check(code)
-                        if check is None: return None
+                            check = cache_check(code)
+                            if check is None: return None
 
-                        try:
-                            check.ping(
-                                remote_addr=src_ip,
-                                scheme="ICMP",
-                                method="ICMP-XL",
-                                ua=f"ICMP from {src_ip}",
-                                body=b'',
-                                action=action,
-                                rid=None,
-                            )
-                        except Exception as ex:
-                            print(ex)
+                            try:
+                                check.ping(
+                                    remote_addr=src_ip,
+                                    scheme="ICMP",
+                                    method="ICMP-XL",
+                                    ua=f"ICMP from {src_ip}",
+                                    body=b'',
+                                    action=action,
+                                    rid=None,
+                                )
+                            except Exception as ex:
+                                print(ex)
 
                 #for byte in payload.split(['!', '$', '&', '%'])[0]: print(byte)
                 if ICMP_DEBUG:
-                    print(f"[*] Received payload from {src_ip}: {payload} {time.time()-LAST_TS}")
+                    print(f"[*] Received payload from {src_ip}: {payload} {time.time()-LAST_TS:.6f}")
                 else: print(f"[*] Received payload from {src_ip}: {payload}")
             except Exception as e:
                 print(f"[-] Failed to parse payload: {e}")
