@@ -16,6 +16,11 @@ from scapy.all import sniff, IP, ICMP, Raw
 import string
 import json
 
+ICMP_DEBUG = True
+if ICMP_DEBUG:
+    import time
+    LAST_TS = time.time()
+
 RE_UUID = re.compile(
     r"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-4[a-fA-F0-9]{3}-[8|9|aA|bB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}$"
 )
@@ -29,8 +34,20 @@ a62control = a62.union(set(['!', '$', '&', '%', '*']))
 class LogSink(Protocol):
     def write(self, msg: str) -> None: ...
 
+from functools import lru_cache
+@lru_cache(maxsize=100)
+def cache_check(code):
+    try:
+        check = Check.objects.get(code=code)
+        return check
+    except Check.DoesNotExist:
+        print(f"Check not found: {code}")
+    except Check.MultipleObjectsReturned:
+        print(f"Ambiguous slug: {code}")
+    return None
 
 def process_icmp_packet(packet):
+    if ICMP_DEBUG: LAST_TS = time.time()
     # Check if the packet has an IP layer, ICMP layer, and a Raw payload
     if packet.haslayer(IP) and packet.haslayer(ICMP):
         # We look for type 8 (Echo Request) sent by our client
@@ -74,12 +91,8 @@ def process_icmp_packet(packet):
                     if(RE_UUID.match(code)):  # UUID
                         action = "success"
 
-                        try:
-                            check = Check.objects.get(code=code)
-                        except Check.DoesNotExist:
-                            return f"Check not found: {code}"
-                        except Check.MultipleObjectsReturned:
-                            return f"Ambiguous slug: {code}"
+                        check = cache_check(code)
+                        if check is None: return None
 
                         try:
                             check.ping(
@@ -95,8 +108,9 @@ def process_icmp_packet(packet):
                             print(ex)
 
                 #for byte in payload.split(['!', '$', '&', '%'])[0]: print(byte)
-                
-                print(f"[*] Received payload from {src_ip}: {payload}")
+                if ICMP_DEBUG:
+                    print(f"[*] Received payload from {src_ip}: {payload} {time.time()-LAST_TS}")
+                else: print(f"[*] Received payload from {src_ip}: {payload}")
             except Exception as e:
                 print(f"[-] Failed to parse payload: {e}")
 
