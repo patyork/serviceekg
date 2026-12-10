@@ -64,7 +64,7 @@ def domain_to_check(domain: str, src_ip: str):
             check.ping(
                 remote_addr=src_ip,
                 scheme="DNS",
-                method="DNS-UDP",
+                method="DNS-TCP",
                 ua=f"DNS-TCP from {src_ip}",
                 body=b'',
                 action=action,
