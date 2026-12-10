@@ -149,7 +149,7 @@ class Command(BaseCommand):
             "--ip", help="IP interface to listen on. Default: 0.0.0.0", default="0.0.0.0"
         )
         parser.add_argument(
-            "--port", help="Port to listen on. Default: 5353", default=5353
+            "--port", type=int, help="Port to listen on. Default: 5353", default=5353
         )
 
     def handle(self, ip: str, port: int, **options: Any) -> str:
