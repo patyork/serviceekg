@@ -192,11 +192,19 @@ LOGGING = {
             "level": "DEBUG",
             "class": "hc.logs.Handler",
         },
+        "console": {
+            "class": "logging.StreamHandler",
+        },
     },
     "loggers": {
         "django.request": {"level": "ERROR", "handlers": ["db"]},
         "hc": {"level": "DEBUG", "handlers": ["db"]},
     },
+#    "root": {
+#        "handlers": ["console"],
+#        "level": "WARNING",
+#    },
+
 }
 
 WSGI_APPLICATION = "hc.wsgi.application"
