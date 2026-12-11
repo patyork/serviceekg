@@ -100,6 +100,20 @@ def extract_domain(data):
     
     return domain_name, qtype, offset + 4  # Returns name, type, and end of question section
 
+
+def encode_dns_name(domain_string):
+    """
+    Encodes a standard domain string (e.g., 'my-computer.local') into raw DNS wire format:
+    [len][label][len][label][0]
+    """
+    encoded = b""
+    for part in domain_string.split("."):
+        if part: # Ignore empty parts from trailing dots
+            encoded += len(part).to_bytes(1, byteorder='big') + part.encode('ascii')
+    encoded += b"\x00"
+    return encoded
+
+
 def build_dns_response(data):
     """
     Generates a raw binary DNS response mapping any requested A record to 127.0.0.1.
@@ -111,7 +125,7 @@ def build_dns_response(data):
         return None, "Unknown/Malformed"
 
     # Only answer standard A queries (Type 1)
-    if qtype != 1:
+    if qtype not in [1, 12]:
         return None, f"{domain_name} (dns_udp.py > Unsupported Type {qtype})"
 
     # 2. Build DNS Header (12 bytes)
@@ -128,15 +142,27 @@ def build_dns_response(data):
     question = data[12:question_end_offset]
 
     # 4. Build the Answer Section
-    # Point back to the domain name string via a compression pointer to offset 12 (0xc00c)
-    name_pointer = b'\xc0\x0c'
-    type_a = b'\x00\x01'       # Type: A
-    class_in = b'\x00\x01'     # Class: IN
-    ttl = b'\x00\x00\x00\x3c'  # TTL: 60 seconds
-    data_len = b'\x00\x04'     # IP length (4 bytes)
-    ip_address = b'\x7f\x00\x00\x01' # 127.0.0.1
+    name_pointer = b'\xc0\x0c'  # Compression pointer to question domain at offset 12
+    class_in = b'\x00\x01'       # Class: IN
+    ttl = b'\x00\x00\x00\x3c'    # TTL: 60 seconds
     
-    answer = name_pointer + type_a + class_in + ttl + data_len + ip_address
+    if qtype == 1:
+        # --- Handle Type 1 (A Record) ---
+        record_type = b'\x00\x01'        # Type: A
+        rdata = b'\x7f\x00\x00\x01'     # 127.0.0.1 (4 bytes)
+        data_len = len(rdata).to_bytes(2, byteorder='big')
+        
+    elif qtype == 12:
+        # --- Handle Type 12 (PTR Record) ---
+        record_type = b'\x00\x0c'        # Type: PTR (\x0c is 12 in hex)
+        
+        # Define the domain name you want this reverse lookup to point to
+        target_hostname = "serviceekg.local" 
+        rdata = encode_dns_name(target_hostname)
+        data_len = len(rdata).to_bytes(2, byteorder='big')
+    
+    # Assemble the answer fields
+    answer = name_pointer + record_type + class_in + ttl + data_len + rdata
 
     dns_payload = header + question + answer
     
