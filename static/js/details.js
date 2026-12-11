@@ -91,7 +91,7 @@ $(function () {
         $.ajax({
             url: statusUrl + (lastUpdated ? "?u=" + lastUpdated : ""),
             dataType: "json",
-            timeout: 2000,
+            timeout: 3000,
             success: function(data) {
                 if (data.status_text != lastStatusText) {
                     lastStatusText = data.status_text;
