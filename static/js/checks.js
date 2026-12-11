@@ -283,7 +283,7 @@ $(function () {
         $.ajax({
             url: statusUrl,
             dataType: "json",
-            timeout: 2000,
+            timeout: 3000,
             success: function (data) {
                 var statusChanged = false;
                 for (var i = 0, el; (el = data.details[i]); i++) {
