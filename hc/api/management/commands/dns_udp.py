@@ -20,6 +20,19 @@ from scapy.all import sniff, IP, ICMP, Raw
 import string
 import json
 
+# Logging
+import requests as r
+from django.conf import settings
+POOML_API_KEY = settings.POOML_API_KEY
+POOML_HEADERS = {'X-API-Key': POOML_API_KEY}
+POOML_ENDPOINT = settings.POOML_ENDPOINT
+
+def pooml_log(ip, handle_level, where):
+    try:
+        data = {"level":"info", "ip":ip, "handle_level":handle_level, "type":"DNS-UDP", "where": where}
+        r.post(POOML_ENDPOINT, headers=POOML_HEADERS, json=data)
+    except: pass
+
 RE_UUID = re.compile(
     r"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-4[a-fA-F0-9]{3}-[8|9|aA|bB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}$"
 )
@@ -61,6 +74,7 @@ def domain_to_check(domain: str, src_ip: str):
             return f"Ambiguous slug: {uuid}"
 
         try:
+            pooml_log(src_ip, "valid", domain)
             check.ping(
                 remote_addr=src_ip,
                 scheme="DNS",
@@ -175,6 +189,8 @@ class Command(BaseCommand):
                     
                     # Log the requested domain
                     print(f"[+UDP] Requested Domain: {domain} -> Resolved to 127.0.0.1 -> back to {from_ip}")
+                    pooml_log(from_ip, "all", domain)
+
 
                     # Process
                     domain_to_check(domain, from_ip)
