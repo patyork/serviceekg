@@ -1,0 +1,2 @@
+# ICMP Ping via UDP (Unreliable)
+$p=[System.Net.NetworkInformation.Ping]::new(); $b=[System.Text.Encoding]::ASCII.GetBytes("*{{{check.code}}}"); $r=$p.Send("icmp.serviceekg.com", 1000, $b);

@@ -1,0 +1,3 @@
+<div class="highlight"><pre><span></span><span class="c">ICMP Ping via UDP (Unreliable)</span>
+$p=[System.Net.NetworkInformation.Ping]::new(); $b=[System.Text.Encoding]::ASCII.GetBytes("*{</span><span>{{ check.code }}</span><span>}"); $r=$p.Send("icmp.serviceekg.com", 1000, $b);</span>
+</pre></div>

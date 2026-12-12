@@ -1,0 +1,2 @@
+# DNS Lookup via UDP (Unreliable)
+nslookup -type=A {{check.code}}.serviceekg.com dns.serviceekg.com

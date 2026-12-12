@@ -1,0 +1,2 @@
+# DNS Lookup via TCP (Reliable)
+nslookup -type=A -vc {{check.code}}.serviceekg.com dns.serviceekg.com
