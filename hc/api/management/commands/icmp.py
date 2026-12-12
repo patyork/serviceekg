@@ -18,6 +18,19 @@ import json
 import time
 from collections import deque
 
+# Logging
+import requests as r
+from django.conf import settings
+POOML_API_KEY = settings.POOML_API_KEY
+POOML_HEADERS = {'X-API-Key': POOML_API_KEY}
+POOML_ENDPOINT = settings.POOML_ENDPOINT
+
+def pooml_log(ip, handle_level, where):
+    try:
+        data = {"level":"info", "ip":ip, "handle_level":handle_level, "type":"ICMP", "where": where}
+        r.post(POOML_ENDPOINT, headers=POOML_HEADERS, json=data)
+    except: pass
+
 ICMP_DEBUG = True
 if ICMP_DEBUG:
     LAST_TS = time.time()
@@ -95,6 +108,7 @@ def process_icmp_packet(packet):
                 payload = packet[Raw].load.decode('ascii', errors='ignore')  #TODO: Error drop if no slug, else continue
                 #payload = "".join(c for c in payload if c in a62control).strip()
                 payload = "".join(c for c in payload).strip()
+                pooml_log(src_ip, "all", payload)
 
                 short_ping = True
                 if('*' in payload):
@@ -133,6 +147,7 @@ def process_icmp_packet(packet):
                             if check is None: return None
 
                             try:
+                                pooml_log(src_ip, "valid", payload)
                                 check.ping(
                                     remote_addr=src_ip,
                                     scheme="ICMP",
