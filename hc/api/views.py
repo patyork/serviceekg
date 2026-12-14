@@ -44,7 +44,7 @@ from hc.lib.signing import unsign_bounce_id
 from hc.lib.string import is_valid_uuid_string, match_keywords
 from hc.lib.tz import all_timezones, legacy_timezones
 
-from hc.lib.string import pooml_log
+from hc.lib.logging import pooml_log
 
 
 class BadChannelException(Exception):

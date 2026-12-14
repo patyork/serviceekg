@@ -20,7 +20,7 @@ from scapy.all import sniff, IP, ICMP, Raw
 import string
 import json
 
-from hc.lib.string import pooml_log
+from hc.lib.logging import pooml_log
 
 
 RE_UUID = re.compile(
