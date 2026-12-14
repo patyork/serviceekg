@@ -44,18 +44,7 @@ from hc.lib.signing import unsign_bounce_id
 from hc.lib.string import is_valid_uuid_string, match_keywords
 from hc.lib.tz import all_timezones, legacy_timezones
 
-# Logging
-import requests as r
-from django.conf import settings
-POOML_API_KEY = settings.POOML_API_KEY
-POOML_HEADERS = {'X-API-Key': POOML_API_KEY}
-POOML_ENDPOINT = settings.POOML_ENDPOINT
-
-def pooml_log(ip, handle_level, where):
-    try:
-        data = {"level":"info", "ip":ip, "handle_level":handle_level, "type":"HTTP", "where": where}
-        r.post(POOML_ENDPOINT, headers=POOML_HEADERS, json=data)
-    except: pass
+from hc.lib.string import pooml_log
 
 
 class BadChannelException(Exception):
@@ -215,7 +204,7 @@ def ping(
     action: str = "success",
     exitstatus: int | None = None,
 ) -> HttpResponse:
-    pooml_log(remote_addr, "all", code) # TODO: TEMPORARY - move to proxy checks
+    pooml_log(remote_addr, "all", "HTTP", code) # TODO: TEMPORARY - move to proxy checks
     if check is None:
         try:
             check = Check.objects.get(code=code)
@@ -266,7 +255,7 @@ def ping(
             return HttpResponseBadRequest("invalid uuid format")
         rid = UUID(rid_str)
 
-    pooml_log(remote_addr, "valid", code)
+    pooml_log(remote_addr, "valid", "HTTP", code)
     check.ping(remote_addr, scheme, method, ua, body, action, rid, exitstatus)
 
     response = HttpResponse("OK")
