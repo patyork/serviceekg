@@ -114,24 +114,6 @@ def isostring(dt: datetime | None) -> str | None:
     return dt.replace(microsecond=0).isoformat() if dt else None
 
 
-# 6-byte printable ID, generate from a UUID4
-def printable_id6():
-    # 1. Generate a standard UUID
-    u = uuid.uuid4()
-    
-    # 2. Convert the 128-bit integer to Base62
-    num = u.int
-    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    
-    arr = []
-    while num:
-        num, rem = divmod(num, len(alphabet))
-        arr.append(alphabet[rem])
-    
-    pid6 = "".join(reversed(arr))[:6].rjust(6, alphabet[0])
-    return pid6
-
-
 class CheckDict(TypedDict):
     uuid: NotRequired[str]
     name: str
@@ -161,6 +143,7 @@ class CheckDict(TypedDict):
     unique_key: NotRequired[str]
     ping_url: NotRequired[str]
     update_url: NotRequired[str]
+    short_code_url: NotRequired[str]
     pause_url: NotRequired[str]
     resume_url: NotRequired[str]
     channels: NotRequired[str]
@@ -453,6 +436,11 @@ class Check(models.Model):
         code_half = self.code.hex[:16]
         return hashlib.sha1(code_half.encode()).hexdigest()
 
+    @property
+    def code6_hex(self) -> str: # TODO: this is just used as an example success ping
+        return f"2B{'$'.encode('utf=8').hex()}0000{self.code6.encode('utf-8').hex()}000000000000"
+        return f"00"("$" + self.code6).encode('utf-8').hex()
+
     def filter_any(self) -> bool:
         return self.filter_subject or self.filter_body or self.filter_http_body
 
@@ -498,6 +486,7 @@ class Check(models.Model):
             # This is significantly quicker when returning hundreds of checks.
             update_url = f"{settings.SITE_ROOT}/api/v{v}/checks/{self.code}"
             result["update_url"] = update_url
+            result["short_code_url"] = update_url + "/short-code"
             result["pause_url"] = update_url + "/pause"
             result["resume_url"] = update_url + "/resume"
             result["channels"] = self.channels_str()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 
 uuid_match_regex = re.compile(
     "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
@@ -58,3 +59,21 @@ def match_keywords(haystack: str, keywords: str) -> bool:
             return True
 
     return False
+
+
+# 6-byte printable ID, generate from a UUID4
+def printable_id6():
+    # 1. Generate a standard UUID
+    u = uuid.uuid4()
+    
+    # 2. Convert the 128-bit integer to Base62
+    num = u.int
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    
+    arr = []
+    while num:
+        num, rem = divmod(num, len(alphabet))
+        arr.append(alphabet[rem])
+    
+    pid6 = "".join(reversed(arr))[:6].rjust(6, alphabet[0])
+    return pid6

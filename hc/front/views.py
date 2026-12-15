@@ -61,7 +61,7 @@ from hc.front.templatetags.hc_extras import (
 )
 from hc.front.validators import CronValidator, OnCalendarValidator
 from hc.lib.badges import get_badge_url
-from hc.lib.string import is_valid_uuid_string
+from hc.lib.string import is_valid_uuid_string, printable_id6
 from hc.lib.tz import all_timezones
 from hc.lib.urls import absolute_reverse
 
@@ -826,6 +826,26 @@ def ping_body(request: AuthenticatedHttpRequest, code: UUID, n: int) -> HttpResp
     response["Content-Disposition"] = f'attachment; filename="{filename}.txt"'
     return response
 
+
+@require_POST
+@login_required
+def short_code(request: ApiRequest, code: UUID) -> HttpResponse:
+    print("Made it to the Front View")
+    check = _get_rw_check_for_user(request, code)
+    
+    #if check.project_id != request.project.id:
+    #    return redirect("hc-details", code)
+
+    check.code6 = printable_id6()
+    check.save(update_fields=("code6",))
+
+    
+
+    # Don't redirect after an AJAX request:
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return HttpResponse()
+
+    return redirect("hc-details", code)
 
 @require_POST
 @login_required

@@ -41,7 +41,7 @@ from hc.api.forms import FlipsFiltersForm
 from hc.api.models import Channel, Check, Flip, Notification, Ping, prepare_durations
 from hc.lib.badges import check_signature, get_badge_svg, get_badge_url
 from hc.lib.signing import unsign_bounce_id
-from hc.lib.string import is_valid_uuid_string, match_keywords
+from hc.lib.string import is_valid_uuid_string, match_keywords, printable_id6
 from hc.lib.tz import all_timezones, legacy_timezones
 
 
@@ -485,6 +485,34 @@ def create_check(request: ApiRequest) -> HttpResponse:
 @cors("GET", "POST")
 def checks(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
+        if "create_key" in request.POST:
+            if not rw:
+                return HttpResponseForbidden()
+
+            if request.POST["create_key"] == "api_key":
+                ctx["new_key"] = project.set_api_key()
+            elif request.POST["create_key"] == "api_key_readonly":
+                ctx["new_key"] = project.set_api_key_readonly()
+            elif request.POST["create_key"] == "ping_key":
+                ctx["new_ping_key"] = project.set_ping_key()
+            project.save()
+
+            ctx["key_created"] = True
+            ctx["api_status"] = "success"
+        elif "revoke_key" in request.POST:
+            if not rw:
+                return HttpResponseForbidden()
+
+            if request.POST["revoke_key"] == "api_key":
+                project.api_key = ""
+            elif request.POST["revoke_key"] == "api_key_readonly":
+                project.api_key_readonly = ""
+            elif request.POST["revoke_key"] == "ping_key":
+                project.ping_key = None
+            project.save()
+
+            ctx["key_revoked"] = True
+            ctx["api_status"] = "info"
         return create_check(request)
 
     return get_checks(request)
@@ -561,6 +589,29 @@ def single(request: HttpRequest, code: UUID) -> HttpResponse:
         return delete_check(request, code)
 
     return get_check(request, code)
+
+
+@cors("POST")
+@csrf_exempt
+@authorize
+def short_code(request: ApiRequest, code: UUID) -> HttpResponse:
+    print("Made it to the View")
+    check = get_object_or_404(Check, code=code)
+    if check.project_id != request.project.id:
+        return HttpResponseForbidden()
+
+    check.code6 = printable_id6()
+    check.save(update_fields=("code6",))
+
+    
+
+    #check.status = "paused"
+    #check.last_start = None
+    #check.alert_after = None
+    #check.save(update_fields=("status", "last_start", "alert_after"))
+
+
+    return JsonResponse(check.to_dict(v=request.v))
 
 
 @cors("POST")

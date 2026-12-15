@@ -39,9 +39,12 @@ class LogSink(Protocol):
 # Cached check DB call
 from functools import lru_cache
 @lru_cache(maxsize=100)
-def cache_check(code):
+def cache_check(code, _type="uuid"):
     try:
-        check = Check.objects.get(code=code)
+        if _type == 'uuid':
+            check = Check.objects.get(code=code)
+        elif _type == 'code6':
+            check = Check.objects.get(code6=code)
         return check
     except Check.DoesNotExist:
         print(f"Check not found: {code}")
@@ -90,62 +93,70 @@ def process_icmp_packet(packet):
         if packet[ICMP].type == 8 and packet.haslayer(Raw):
             try:
                 src_ip = packet[IP].src
+                action = "success"
+                method = "ICMP"
+                valid_check = None
 
-                # Extract and decode the raw data bytes
-                payload = packet[Raw].load.decode('ascii', errors='ignore')  #TODO: Error drop if no slug, else continue
-                #payload = "".join(c for c in payload if c in a62control).strip()
-                payload = "".join(c for c in payload).strip()
+                payload = bytes(packet[ICMP].payload)
+                payload_ascii = payload.decode('ascii', errors='ignore')
+                payload_ascii = "".join(c for c in payload_ascii).strip()
 
-                short_ping = True
-                if('*' in payload):
+                
+                if ('*' in payload_ascii): # Possible Full ICMP Payload - Can be more data
                     # *{uuid} or *{ping_key+slug}
-                    payload = payload.split('*')[1]
-                    short_ping = False
-                    print(payload)
-                # Start -> 
-                elif('&' in payload): 
-                    payload = payload.split('&')[1]
-                    print(payload)
-                # Fail -> 
-                elif('!' in payload): 
-                    payload = payload.split('!')[1]
-                    print(payload)
-                    pass # fail
-                elif('$' in payload): 
-                    payload = payload.split('$')[1]
-                    print(payload)
-                    pass # success
-                elif('%' in payload): 
-                    payload = payload.split('%')[1]
-                    print(payload)
-                    pass # ignore
+                    payload_ascii = payload_ascii.split('*')[1]
+                    #print("Full: ", payload_ascii)
 
-                if short_ping:
-                    pass
-                else:
-                    code = payload.split('{')[1].split('}')[0]
+                    code = payload_ascii.split('{')[1].split('}')[0]
                     if(RE_UUID.match(code)):  # UUID
-                        if not code in recent_pings: # ICMP rate limiting # TODO: enable job-id in start/stop mode
+                        if not code in recent_pings: # ICMP rate limiting (by check+type, not IP) # TODO: enable job-id in start/stop mode
                             recent_pings.append(code)
+                            valid_check = cache_check(code)
+                            if valid_check is None: return None
+                            method = "ICMP-XL"
+                elif ('+' in payload_ascii) and (any(control_char in payload_ascii for control_char in ['&', '!', '$', '%'])): # Basic 16-byte payload
+                    # Extract only what we need
+                    start = payload.find(b'+')
+                    payload = payload[start+1:]
+                    start = payload.find(b'+')
+                    if start < 0: return None # Payload too short, must be at least 44 bytes
+                    payload = payload[:start]
+                    #print("Code6:", len(payload), payload)
+
+                    if len(payload) == 15:
+                        b_action = payload[0]
+                        b_reserved1 = payload[1]
+                        b_reserved2 = payload[2]
+                        code6 = payload[3:9].decode('ascii')
+                        b_metric = payload[9:] # TODO: Base62 to Base
+                        if(b_action == b'&'): # Start
+                            action = "start"
+                        elif(b_action == b'!'): # Fail
+                            action = "fail"
+                        elif(b_action == b'$'): # Success
                             action = "success"
+                        elif(b_action == b'%'): # Ignore
+                            action = "ignore"
 
-                            check = cache_check(code)
-                            if check is None: return None
+                        if not code6 in recent_pings: # ICMP rate limiting (by check+type, not IP)
+                            recent_pings.append(code6)
+                            valid_check = cache_check(code6, 'code6')
+                            if valid_check is None: return None
 
-                            try:
-                                check.ping(
-                                    remote_addr=src_ip,
-                                    scheme="ICMP",
-                                    method="ICMP-XL",
-                                    ua=f"ICMP from {src_ip}",
-                                    body=b'',
-                                    action=action,
-                                    rid=None,
-                                )
-                            except Exception as ex:
-                                print(ex)
+                if valid_check is not None:
+                    try:
+                        valid_check.ping(
+                            remote_addr=src_ip,
+                            scheme="ICMP",
+                            method=method,
+                            ua=f"ICMP from {src_ip}",
+                            body=b'',
+                            action=action,
+                            rid=None,
+                        )
+                    except Exception as ex:
+                        print(ex)
 
-                #for byte in payload.split(['!', '$', '&', '%'])[0]: print(byte)
                 if ICMP_DEBUG:
                     print(f"[*] Received payload from {src_ip}: {payload} {time.time()-LAST_TS:.6f}")
                 else: print(f"[*] Received payload from {src_ip}: {payload}")
