@@ -204,7 +204,6 @@ def ping(
     action: str = "success",
     exitstatus: int | None = None,
 ) -> HttpResponse:
-    pooml_log(remote_addr, "all", "HTTP", code) # TODO: TEMPORARY - move to proxy checks
     if check is None:
         try:
             check = Check.objects.get(code=code)
@@ -224,6 +223,7 @@ def ping(
         parts = remote_addr.split(".")
         if len(parts) == 4 and ":" in parts[-1]:
             remote_addr = remote_addr.split(":")[0]
+    pooml_log(remote_addr, "all", "HTTP", str(code)) # TODO: TEMPORARY - move to proxy checks
 
     scheme = headers.get("HTTP_X_FORWARDED_PROTO", "http")
     method = headers["REQUEST_METHOD"]
@@ -255,7 +255,7 @@ def ping(
             return HttpResponseBadRequest("invalid uuid format")
         rid = UUID(rid_str)
 
-    pooml_log(remote_addr, "valid", "HTTP", code)
+    pooml_log(remote_addr, "valid", "HTTP", str(code))
     check.ping(remote_addr, scheme, method, ua, body, action, rid, exitstatus)
 
     response = HttpResponse("OK")
