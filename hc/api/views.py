@@ -41,7 +41,7 @@ from hc.api.forms import FlipsFiltersForm
 from hc.api.models import Channel, Check, Flip, Notification, Ping, prepare_durations
 from hc.lib.badges import check_signature, get_badge_svg, get_badge_url
 from hc.lib.signing import unsign_bounce_id
-from hc.lib.string import is_valid_uuid_string, match_keywords, printable_id6
+from hc.lib.string import is_valid_uuid_string, match_keywords
 from hc.lib.tz import all_timezones, legacy_timezones
 
 
@@ -589,29 +589,6 @@ def single(request: HttpRequest, code: UUID) -> HttpResponse:
         return delete_check(request, code)
 
     return get_check(request, code)
-
-
-@cors("POST")
-@csrf_exempt
-@authorize
-def short_code(request: ApiRequest, code: UUID) -> HttpResponse:
-    print("Made it to the View")
-    check = get_object_or_404(Check, code=code)
-    if check.project_id != request.project.id:
-        return HttpResponseForbidden()
-
-    check.code6 = printable_id6()
-    check.save(update_fields=("code6",))
-
-    
-
-    #check.status = "paused"
-    #check.last_start = None
-    #check.alert_after = None
-    #check.save(update_fields=("status", "last_start", "alert_after"))
-
-
-    return JsonResponse(check.to_dict(v=request.v))
 
 
 @cors("POST")

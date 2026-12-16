@@ -32,7 +32,7 @@ class ChecksAdmin(ModelAdmin[Check]):
         css: ClassVar = {"all": ("css/admin/checks.css",)}
 
     search_fields = ("id", "name", "slug", "code", "project__owner__email")
-    readonly_fields = ("code", "code6", "badge_key")
+    readonly_fields = ("code", "short_code", "badge_key")
     raw_id_fields = ("project",)
     list_select_related = ("project",)
     list_display = (

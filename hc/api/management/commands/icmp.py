@@ -43,8 +43,8 @@ def cache_check(code, _type="uuid"):
     try:
         if _type == 'uuid':
             check = Check.objects.get(code=code)
-        elif _type == 'code6':
-            check = Check.objects.get(code6=code)
+        elif _type == 'short_code':
+            check = Check.objects.get(short_code=code)
         return check
     except Check.DoesNotExist:
         print(f"Check not found: {code}")
@@ -119,16 +119,16 @@ def process_icmp_packet(packet):
                     start = payload.find(b'+')
                     payload = payload[start+1:]
                     start = payload.find(b'+')
-                    if start < 0: return None # Payload too short, must be at least 44 bytes
+                    if start < 0: return None # Payload too short, must be at least 44 bytes to avoid missing data
                     payload = payload[:start]
-                    #print("Code6:", len(payload), payload)
+                    print("Short Code:", len(payload), payload)
 
-                    if len(payload) == 15:
+                    if 6 <= len(payload) <= 15: # Removed the start control character
                         b_action = payload[0]
-                        b_reserved1 = payload[1]
-                        b_reserved2 = payload[2]
-                        code6 = payload[3:9].decode('ascii')
-                        b_metric = payload[9:] # TODO: Base62 to Base
+                        short_code = payload[1:6].hex()
+                        #b_type = payload[6]
+                        #b_metric = payload[7:11]
+                        #b_reserved = payload[11:]
                         if(b_action == b'&'): # Start
                             action = "start"
                         elif(b_action == b'!'): # Fail
@@ -138,9 +138,9 @@ def process_icmp_packet(packet):
                         elif(b_action == b'%'): # Ignore
                             action = "ignore"
 
-                        if not code6 in recent_pings: # ICMP rate limiting (by check+type, not IP)
-                            recent_pings.append(code6)
-                            valid_check = cache_check(code6, 'code6')
+                        if not short_code in recent_pings: # ICMP rate limiting (by check+type, not IP)
+                            recent_pings.append(short_code)
+                            valid_check = cache_check(short_code, 'short_code')
                             if valid_check is None: return None
 
                 if valid_check is not None:

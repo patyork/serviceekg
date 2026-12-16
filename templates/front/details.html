@@ -101,19 +101,8 @@
                 <code>(unavailable, set slug first)</code>
                 {% endif %}
                 <p>Or by pinging with a custom payload (built-in ping):</p>
-                {% if check.code6 %}
-                <code class="click-to-copy">ping -c 1 -p {{ check.code6_hex }} 192.168.220.9</code>
-                {% else %}
-                <code>(unavailable, set short-ping code first)</code>
-                    {% if rw %}
-                    <form action="{% url 'hc-short-code-create' check.code %}" method="post">
-                        {% csrf_token %}
-                        <input
-                            id="gen-short-btn"
-                            type="submit"
-                            class="btn btn-sm btn-default" value="Generate a Short Code" />
-                    </form>
-                    {% endif %}
+                {% if check.short_code %}
+                <code class="click-to-copy">ping -c 1 -p {{ check.short_code_hex }} 192.168.220.9</code>
                 {% endif %}
 
                 {% if rw and project.show_slugs and not project.ping_key %}
