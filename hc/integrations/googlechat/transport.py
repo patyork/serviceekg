@@ -29,7 +29,7 @@ class GoogleChat(HttpTransport):
         headline = None
         if flip.new_status == 'down':
             headline = f"🔴 The check *{ check.name_then_code() }* is *DOWN*."
-        if flip.new_status == 'up':
+        elif flip.new_status == 'up':
             headline = f"🟢 The check *{ check.name_then_code() }* is *UP*."
 
         if check.project.name:
