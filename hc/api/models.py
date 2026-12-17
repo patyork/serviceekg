@@ -445,8 +445,7 @@ class Check(models.Model):
 
     @property
     def short_code_hex(self) -> str: # TODO: this is just used as an example success ping
-        return f"2b{'$'.encode('utf=8').hex()}{self.short_code}000102030405"
-        return f"00"("$" + self.short_code).encode('utf-8').hex()
+        return f"2b{'$'.encode('utf=8').hex()}{self.short_code}"  # 000102030405
 
     def filter_any(self) -> bool:
         return self.filter_subject or self.filter_body or self.filter_http_body
