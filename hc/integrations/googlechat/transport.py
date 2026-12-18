@@ -26,9 +26,7 @@ class GoogleChat(HttpTransport):
         text = self.tmpl("googlechat_message.html", **ctx)
         fields.append({"textParagraph": {"text": text}})
 
-        headline = None
-        if flip.new_status == 'down':
-            headline = f"🔴 The check *{ check.name_then_code() }* is *DOWN*."
+        headline = f"🔴 The check *{ check.name_then_code() }* is *DOWN*."
         elif flip.new_status == 'up':
             headline = f"🟢 The check *{ check.name_then_code() }* is *UP*."
 
@@ -67,6 +65,7 @@ class GoogleChat(HttpTransport):
         )
 
         payload = {
+            "text": headline,
             "cardsV2": [
                 {
                     "card": {
@@ -79,6 +78,5 @@ class GoogleChat(HttpTransport):
                 }
             ]
         }
-        if headline is not None: payload['text'] = headline
 
         self.post(self.channel.value, json=payload)
