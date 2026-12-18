@@ -489,6 +489,34 @@ def create_check(request: ApiRequest) -> HttpResponse:
 @cors("GET", "POST")
 def checks(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
+        if "create_key" in request.POST:
+            if not rw:
+                return HttpResponseForbidden()
+
+            if request.POST["create_key"] == "api_key":
+                ctx["new_key"] = project.set_api_key()
+            elif request.POST["create_key"] == "api_key_readonly":
+                ctx["new_key"] = project.set_api_key_readonly()
+            elif request.POST["create_key"] == "ping_key":
+                ctx["new_ping_key"] = project.set_ping_key()
+            project.save()
+
+            ctx["key_created"] = True
+            ctx["api_status"] = "success"
+        elif "revoke_key" in request.POST:
+            if not rw:
+                return HttpResponseForbidden()
+
+            if request.POST["revoke_key"] == "api_key":
+                project.api_key = ""
+            elif request.POST["revoke_key"] == "api_key_readonly":
+                project.api_key_readonly = ""
+            elif request.POST["revoke_key"] == "ping_key":
+                project.ping_key = None
+            project.save()
+
+            ctx["key_revoked"] = True
+            ctx["api_status"] = "info"
         return create_check(request)
 
     return get_checks(request)

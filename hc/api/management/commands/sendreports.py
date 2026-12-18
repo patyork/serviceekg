@@ -32,13 +32,15 @@ class Command(BaseCommand):
         )
 
     def handle_one_report(self) -> bool:
-        report_due = Q(next_report_date__lt=now())
-        report_not_scheduled = Q(next_report_date__isnull=True)
+        q = Profile.objects.exclude(reports="off").order_by("next_report_date")
+        # Look for any profile where next_report_date is not yet set
+        if profile := q.filter(next_report_date__isnull=True).first():
+            qq = Profile.objects.filter(id=profile.id, next_report_date=None)
+            qq.update(next_report_date=profile.choose_next_report_date())
+            return True
 
-        q = Profile.objects.filter(report_due | report_not_scheduled)
-        q = q.exclude(reports="off")
-        profile = q.first()
-
+        # Look for any profile where next_report_date is in the past
+        profile = q.filter(next_report_date__lt=now()).first()
         if profile is None:
             # No matching profiles found – nothing to do right now.
             return False
@@ -48,11 +50,6 @@ class Command(BaseCommand):
         qq = Profile.objects.filter(
             id=profile.id, next_report_date=profile.next_report_date
         )
-
-        # Next report date is currently not scheduled: schedule it and move on.
-        if profile.next_report_date is None:
-            qq.update(next_report_date=profile.choose_next_report_date())
-            return True
 
         num_updated = qq.update(next_report_date=profile.choose_next_report_date())
         if num_updated != 1:
@@ -70,6 +67,7 @@ class Command(BaseCommand):
         now_value = now()
         q = Profile.objects.filter(next_nag_date__lt=now_value)
         q = q.exclude(nag_period=NO_NAG)
+        q = q.order_by("next_nag_date")
         profile = q.first()
 
         if profile is None:

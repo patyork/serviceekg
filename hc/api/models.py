@@ -114,29 +114,11 @@ def isostring(dt: datetime | None) -> str | None:
     return dt.replace(microsecond=0).isoformat() if dt else None
 
 
-# 6-byte printable ID, generate from a UUID4
-def printable_id6():
-    # 1. Generate a standard UUID
-    u = uuid.uuid4()
-    
-    # 2. Convert the 128-bit integer to Base62
-    num = u.int
-    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    
-    arr = []
-    while num:
-        num, rem = divmod(num, len(alphabet))
-        arr.append(alphabet[rem])
-    
-    pid6 = "".join(reversed(arr))[:6].rjust(6, alphabet[0])
-    return pid6
-
-
 class CheckDict(TypedDict):
     uuid: NotRequired[str]
     name: str
     slug: str
-    code6: str
+    short_code: str
     tags: str
     desc: str
     grace: int
@@ -161,6 +143,7 @@ class CheckDict(TypedDict):
     unique_key: NotRequired[str]
     ping_url: NotRequired[str]
     update_url: NotRequired[str]
+    short_code_url: NotRequired[str]
     pause_url: NotRequired[str]
     resume_url: NotRequired[str]
     channels: NotRequired[str]
@@ -213,7 +196,7 @@ class Check(models.Model):
     slug = models.CharField(max_length=100, blank=True)
     tags = models.CharField(max_length=500, blank=True)
     code = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
-    code6 = models.CharField(blank=True, null=True, unique=True, max_length=6, editable=False)
+    short_code = models.CharField(blank=True, null=True, unique=True, max_length=10, editable=False)
     desc = models.TextField(blank=True)
     project = models.ForeignKey(Project, models.CASCADE)
     created = models.DateTimeField(default=now)
@@ -256,6 +239,13 @@ class Check(models.Model):
             ),
             models.Index(fields=["project_id", "slug"], name="api_check_project_slug"),
         )
+
+    def save(self, *args, **kwargs) -> None:
+        if self._state.adding and not self.short_code:
+            while Check.objects.filter(short_code=self.code.hex[:10]).exists():
+                self.code = uuid.uuid4()
+            self.short_code = self.code.hex[:10]
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return "%s (%d)" % (self.name or self.code, self.id)
@@ -452,6 +442,10 @@ class Check(models.Model):
     def unique_key(self) -> str:
         code_half = self.code.hex[:16]
         return hashlib.sha1(code_half.encode()).hexdigest()
+
+    @property
+    def short_code_hex(self) -> str: # TODO: this is just used as an example success ping
+        return f"2b{'$'.encode('utf=8').hex()}{self.short_code}"  # 000102030405
 
     def filter_any(self) -> bool:
         return self.filter_subject or self.filter_body or self.filter_http_body
