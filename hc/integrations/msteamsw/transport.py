@@ -25,6 +25,10 @@ class MsTeamsWorkflow(HttpTransport):
             "status": flip.new_status,
         }
         text = self.tmpl("msteamsw_message.html", **ctx)
+        headline  = f'🟢 “{ name }” is UP.'
+        if flip.new_status == "down":
+            reason = f" {flip.reason_long}" if flip.reason else ""
+            headline = f'🔴 “{name}” is DOWN{reason}.'
 
         blocks: JSONList = [
             {
@@ -43,6 +47,7 @@ class MsTeamsWorkflow(HttpTransport):
 
         result: JSONDict = {
             "type": "message",
+            "summary": headline, # Requires additional setup in make.powerautomate.com
             "attachments": [
                 {
                     "contentType": "application/vnd.microsoft.card.adaptive",
@@ -50,7 +55,7 @@ class MsTeamsWorkflow(HttpTransport):
                     "content": {
                         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                         "type": "AdaptiveCard",
-                        "fallbackText": f"“{escape(name)}” is {flip.new_status.upper()}.",
+                        "fallbackText": headline,
                         "version": "1.2",
                         "body": blocks,
                         "actions": [
