@@ -6,4 +6,5 @@ __pycache__/
 .zed
 hc.sqlite
 hc/local_settings.py
+hc/local_settings_*.py
 static-collected
